@@ -20,7 +20,9 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.textures_dir.mkdir(parents=True, exist_ok=True)
-    items_index.load(settings.items_dat_path)
+    # Load items.dat in a background thread so Uvicorn binds $PORT and answers /api/v1/health
+    # within ~1-2 seconds on Render free-tier cold starts (preventing hibernate-wake-error 503s).
+    items_index.load_async(settings.items_dat_path)
     yield
 
 
@@ -45,5 +47,6 @@ async def health_check() -> dict:
         "service": "Growcom Events by Manwel",
         "items_dat_version": items_index.version,
         "items_loaded": len(items_index.items_by_id),
+        "items_loading": items_index.is_loading,
         "using_fallback_catalog": items_index.using_fallback,
     }

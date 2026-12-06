@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+import threading
 from typing import Any, BinaryIO
 
 from growtopia.itemsdat_parser import (
@@ -86,35 +87,57 @@ class ItemsDatIndex:
         self.items_by_id: dict[int, ItemRecord] = {}
         self.items_by_name: dict[str, ItemRecord] = {}
         self.using_fallback: bool = True
+        self.is_loading: bool = False
+        self.ready_event: threading.Event = threading.Event()
+
+    def load_async(self, path: Path) -> None:
+        """Load `items.dat` in a background thread so Uvicorn binds $PORT immediately on cold start."""
+        if self.is_loading:
+            return
+        self.is_loading = True
+        self.ready_event.clear()
+
+        def _worker() -> None:
+            try:
+                self.load(path)
+            finally:
+                self.is_loading = False
+                self.ready_event.set()
+
+        threading.Thread(target=_worker, name="itemsdat-loader", daemon=True).start()
 
     def load(self, path: Path) -> None:
         """Load and index `items.dat` using `growtopia.itemsdat_parser`."""
-        if path.exists() and path.stat().st_size > 0:
-            try:
-                with path.open("rb") as buffer:
-                    parsed = parse_itemsdat_extended(buffer)
-                self.version = int(parsed.get("version", 0))
-                raw_items = parsed.get("items", [])
-                self._index_records(raw_items)
-                self.using_fallback = False
-                logger.info(
-                    "Loaded items.dat v%s with %d items from %s",
-                    self.version,
-                    len(self.items_by_id),
-                    path,
-                )
-                return
-            except Exception as exc:
-                logger.warning("Failed to parse %s (%s). Using starter fallback catalog.", path, exc)
+        try:
+            if path.exists() and path.stat().st_size > 0:
+                try:
+                    with path.open("rb") as buffer:
+                        parsed = parse_itemsdat_extended(buffer)
+                    version = int(parsed.get("version", 0))
+                    raw_items = parsed.get("items", [])
+                    self._index_records(raw_items)
+                    self.version = version
+                    self.using_fallback = False
+                    logger.info(
+                        "Loaded items.dat v%s with %d items from %s",
+                        self.version,
+                        len(self.items_by_id),
+                        path,
+                    )
+                    return
+                except Exception as exc:
+                    logger.warning("Failed to parse %s (%s). Using starter fallback catalog.", path, exc)
 
-        self.version = 0
-        self._index_records(STARTER_FALLBACK_ITEMS)
-        self.using_fallback = True
-        logger.info("Initialized starter fallback catalog (%d items).", len(self.items_by_id))
+            self.version = 0
+            self._index_records(STARTER_FALLBACK_ITEMS)
+            self.using_fallback = True
+            logger.info("Initialized starter fallback catalog (%d items).", len(self.items_by_id))
+        finally:
+            self.ready_event.set()
 
     def _index_records(self, raw_items: list[dict[str, Any]]) -> None:
-        self.items_by_id.clear()
-        self.items_by_name.clear()
+        new_by_id: dict[int, ItemRecord] = {}
+        new_by_name: dict[str, ItemRecord] = {}
         for raw in raw_items:
             name = str(raw.get("name", "")).strip()
             if not name or name.startswith("null_item"):
@@ -138,14 +161,14 @@ class ItemsDatIndex:
                 seed1=int(raw.get("seed1", 0) or 0),
                 seed2=int(raw.get("seed2", 0) or 0),
             )
-            self.items_by_id[record.id] = record
-            self.items_by_name[record.name.lower()] = record
+            new_by_id[record.id] = record
+            new_by_name[record.name.lower()] = record
 
         # Second pass: resolve seed1 + seed2 into human-readable splice_recipe strings
         # Note: in items.dat, an item's seed stats (bloom_time, rarity, seed1, seed2) are often stored
         # on its companion Seed ID (item.id + 1) if the block itself has bloom_time == 0!
-        for item_id, item in list(self.items_by_id.items()):
-            seed_entry = self.items_by_id.get(item_id + 1)
+        for item_id, item in list(new_by_id.items()):
+            seed_entry = new_by_id.get(item_id + 1)
             if (
                 seed_entry
                 and seed_entry.name.lower() == f"{item.name.lower()} seed"
@@ -159,12 +182,16 @@ class ItemsDatIndex:
                     item.seed2 = seed_entry.seed2
 
             if item.seed1 > 0 and item.seed2 > 0:
-                s1 = self.items_by_id.get(item.seed1)
-                s2 = self.items_by_id.get(item.seed2)
+                s1 = new_by_id.get(item.seed1)
+                s2 = new_by_id.get(item.seed2)
                 if s1 and s2:
                     s1_name = s1.name if s1.name.lower().endswith("seed") else f"{s1.name} Seed"
                     s2_name = s2.name if s2.name.lower().endswith("seed") else f"{s2.name} Seed"
                     item.splice_recipe = f"{s1_name} + {s2_name}"
+
+        # Atomic reference swap for thread-safe lock-free reads
+        self.items_by_id = new_by_id
+        self.items_by_name = new_by_name
 
     def lookup(self, query: str) -> ItemRecord | None:
         """Find an item by exact ID, exact name, or closest substring match."""

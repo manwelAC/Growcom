@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -18,6 +19,22 @@ ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
 PYTHON_EXE = sys.executable
+
+
+def _wait_for_api_health(api_port: str, timeout_seconds: float = 20.0) -> None:
+    """Wait until Uvicorn has bound $PORT and answers /api/v1/health before spawning bots."""
+    health_url = f"http://127.0.0.1:{api_port}/api/v1/health"
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(health_url, timeout=1.5) as resp:
+                if resp.status == 200:
+                    print(f"[1/2] Central Data API is live on port {api_port}!")
+                    return
+        except Exception:
+            pass
+        time.sleep(0.5)
+    print(f"[WARN] Central Data API did not respond within {timeout_seconds:.0f}s; proceeding to launch bots.")
 
 
 def main() -> None:
@@ -49,7 +66,7 @@ def main() -> None:
     print(f"[1/2] Launching Central Data API on http://{api_host}:{api_port} ...")
     api_proc = subprocess.Popen(api_cmd, cwd=str(ROOT / "services" / "central-data-api"))
     processes.append(("central-data-api", api_proc))
-    time.sleep(2.5)
+    _wait_for_api_health(api_port, timeout_seconds=20.0)
 
     # Launch Growcom Events Bot ( plus any optional extra bots if tokens are provided)
     bot_configs = [
