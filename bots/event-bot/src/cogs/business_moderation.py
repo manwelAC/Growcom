@@ -149,11 +149,34 @@ def _extract_field_value(embed: discord.Embed, name_prefix: str) -> str:
     return "N/A"
 
 
+def _build_disabled_review_view() -> discord.ui.View:
+    """Return a fresh disabled copy of the scammer review buttons so we never mutate the global persistent view."""
+    view = discord.ui.View(timeout=None)
+    view.add_item(
+        discord.ui.Button(
+            label="Approve & Publish Alert",
+            emoji="✅",
+            style=discord.ButtonStyle.success,
+            disabled=True,
+        )
+    )
+    view.add_item(
+        discord.ui.Button(
+            label="Reject Report",
+            emoji="❌",
+            style=discord.ButtonStyle.danger,
+            disabled=True,
+        )
+    )
+    return view
+
+
 class ScammerReviewView(discord.ui.View):
     """Persistent Admin/Owner validation buttons attached to every pending scammer report."""
 
     def __init__(self) -> None:
         super().__init__(timeout=None)
+        self._processing_messages: set[int] = set()
 
     @discord.ui.button(
         label="Approve & Publish Alert",
@@ -173,109 +196,116 @@ class ScammerReviewView(discord.ui.View):
             await interaction.response.send_message("❌ Could not read the report embed.", ephemeral=True)
             return
 
-        await interaction.response.defer(ephemeral=True)
         review_embed = interaction.message.embeds[0]
-
-        scammer_growid = _extract_field_value(review_embed, "Scammer GrowID")
-        scammer_discord = _extract_field_value(review_embed, "Scammer Discord")
-        world_name = _extract_field_value(review_embed, "World Name")
-        reporter_text = _extract_field_value(review_embed, "Reported By")
-        incident_details = review_embed.description or "No details provided."
-        proof_url = review_embed.image.url if review_embed.image else None
-
-        # Find #⚠️scammer-alert channel
-        state = load_state()
-        alert_channel_id = state.get("scammer_alert_channel_id")
-        alert_channel: discord.TextChannel | None = None
-
-        if interaction.guild:
-            if alert_channel_id:
-                ch = interaction.guild.get_channel(int(alert_channel_id))
-                if isinstance(ch, discord.TextChannel):
-                    alert_channel = ch
-            if not alert_channel:
-                for ch in interaction.guild.text_channels:
-                    if "scammer-alert" in ch.name.lower():
-                        alert_channel = ch
-                        state["scammer_alert_channel_id"] = str(ch.id)
-                        save_state(state)
-                        break
-
-        if not alert_channel:
-            await interaction.followup.send(
-                "⚠️ Could not find `#⚠️scammer-alert`! Please run `/setup_business_channels` or `/set_scammer_alert_channel` first.",
+        if (review_embed.title or "").startswith(("✅", "❌")) or interaction.message.id in self._processing_messages:
+            await interaction.response.send_message(
+                "ℹ️ This scammer report has already been reviewed.",
                 ephemeral=True,
             )
             return
 
-        # Build the public verified Scammer Alert embed
-        public_embed = discord.Embed(
-            title="🚨 OFFICIAL SCAMMER ALERT — VERIFIED BY ADMIN",
-            description=(
-                f"### 📋 Incident Summary\n"
-                f"{incident_details}\n\n"
-                f"⚠️ **Do NOT trade or drop items with this player!** Always double-check GrowIDs and Discord IDs before trading."
-            ),
-            color=0xE74C3C,
-            timestamp=datetime.now(EVENT_TZ),
-        )
-        public_embed.add_field(name="🎮 Scammer GrowID", value=scammer_growid, inline=True)
-        public_embed.add_field(name="💬 Scammer Discord", value=scammer_discord, inline=True)
-        public_embed.add_field(name="🌍 World Name", value=world_name, inline=True)
-        public_embed.add_field(name="🕵️ Reported By", value=reporter_text, inline=True)
-        public_embed.add_field(
-            name="🛡️ Validated By Admin",
-            value=f"{interaction.user.mention} (`{interaction.user}`)",
-            inline=True,
-        )
-        if proof_url:
-            public_embed.set_image(url=proof_url)
-        public_embed.set_footer(text=FOOTER_TEXT)
+        self._processing_messages.add(interaction.message.id)
+        try:
+            await interaction.response.defer(ephemeral=True)
 
-        published_msg = await alert_channel.send(embed=public_embed)
+            scammer_growid = _extract_field_value(review_embed, "Scammer GrowID")
+            scammer_discord = _extract_field_value(review_embed, "Scammer Discord")
+            world_name = _extract_field_value(review_embed, "World Name")
+            reporter_text = _extract_field_value(review_embed, "Reported By")
+            incident_details = review_embed.description or "No details provided."
+            proof_url = review_embed.image.url if review_embed.image else None
 
-        # Update the admin queue message so staff can see it was approved
-        updated_review = review_embed.copy()
-        updated_review.title = "✅ [APPROVED & PUBLISHED] Scammer Report"
-        updated_review.color = 0x2ECC71
-        updated_review.add_field(
-            name="✅ Admin Decision",
-            value=f"Approved by {interaction.user.mention} • [Jump to Public Alert]({published_msg.jump_url})",
-            inline=False,
-        )
+            # Find #⚠️scammer-alert channel
+            state = load_state()
+            alert_channel_id = state.get("scammer_alert_channel_id")
+            alert_channel: discord.TextChannel | None = None
 
-        for child in self.children:
-            if isinstance(child, discord.ui.Button):
-                child.disabled = True
+            if interaction.guild:
+                if alert_channel_id:
+                    ch = interaction.guild.get_channel(int(alert_channel_id))
+                    if isinstance(ch, discord.TextChannel):
+                        alert_channel = ch
+                if not alert_channel:
+                    for ch in interaction.guild.text_channels:
+                        if "scammer-alert" in ch.name.lower():
+                            alert_channel = ch
+                            state["scammer_alert_channel_id"] = str(ch.id)
+                            save_state(state)
+                            break
 
-        await interaction.message.edit(embed=updated_review, view=self)
+            if not alert_channel:
+                await interaction.followup.send(
+                    "⚠️ Could not find `#⚠️scammer-alert`! Please run `/setup_business_channels` or `/set_scammer_alert_channel` first.",
+                    ephemeral=True,
+                )
+                return
 
-        # Notify the reporting member via DM if possible
-        id_match = re.search(r"<@!?(\d+)>", reporter_text)
-        if id_match and interaction.guild:
-            reporter_id = int(id_match.group(1))
-            reporter_member = interaction.guild.get_member(reporter_id)
-            if reporter_member:
-                try:
-                    dm_embed = discord.Embed(
-                        title="✅ Your Scammer Report Was Approved!",
-                        description=(
-                            f"Thank you for keeping **Growcom** safe! Your scammer report against **{scammer_growid}** "
-                            f"was reviewed and validated by {interaction.user.mention}.\n\n"
-                            f"📢 **Public Alert Published:** {alert_channel.mention} ([View Alert]({published_msg.jump_url}))"
-                        ),
-                        color=0x2ECC71,
-                        timestamp=datetime.now(EVENT_TZ),
-                    )
-                    dm_embed.set_footer(text=FOOTER_TEXT)
-                    await reporter_member.send(embed=dm_embed)
-                except discord.Forbidden:
-                    pass
+            # Build the public verified Scammer Alert embed
+            public_embed = discord.Embed(
+                title="🚨 OFFICIAL SCAMMER ALERT — VERIFIED BY ADMIN",
+                description=(
+                    f"### 📋 Incident Summary\n"
+                    f"{incident_details}\n\n"
+                    f"⚠️ **Do NOT trade or drop items with this player!** Always double-check GrowIDs and Discord IDs before trading."
+                ),
+                color=0xE74C3C,
+                timestamp=datetime.now(EVENT_TZ),
+            )
+            public_embed.add_field(name="🎮 Scammer GrowID", value=scammer_growid, inline=True)
+            public_embed.add_field(name="💬 Scammer Discord", value=scammer_discord, inline=True)
+            public_embed.add_field(name="🌍 World Name", value=world_name, inline=True)
+            public_embed.add_field(name="🕵️ Reported By", value=reporter_text, inline=True)
+            public_embed.add_field(
+                name="🛡️ Validated By Admin",
+                value=f"{interaction.user.mention} (`{interaction.user}`)",
+                inline=True,
+            )
+            if proof_url:
+                public_embed.set_image(url=proof_url)
+            public_embed.set_footer(text=FOOTER_TEXT)
 
-        await interaction.followup.send(
-            f"✅ Report approved and published to {alert_channel.mention}!",
-            ephemeral=True,
-        )
+            published_msg = await alert_channel.send(embed=public_embed)
+
+            # Update the admin queue message so staff can see it was approved
+            updated_review = review_embed.copy()
+            updated_review.title = "✅ [APPROVED & PUBLISHED] Scammer Report"
+            updated_review.color = 0x2ECC71
+            updated_review.add_field(
+                name="✅ Admin Decision",
+                value=f"Approved by {interaction.user.mention} • [Jump to Public Alert]({published_msg.jump_url})",
+                inline=False,
+            )
+
+            await interaction.message.edit(embed=updated_review, view=_build_disabled_review_view())
+
+            # Notify the reporting member via DM if possible
+            id_match = re.search(r"<@!?(\d+)>", reporter_text)
+            if id_match and interaction.guild:
+                reporter_id = int(id_match.group(1))
+                reporter_member = interaction.guild.get_member(reporter_id)
+                if reporter_member:
+                    try:
+                        dm_embed = discord.Embed(
+                            title="✅ Your Scammer Report Was Approved!",
+                            description=(
+                                f"Thank you for keeping **Growcom** safe! Your scammer report against **{scammer_growid}** "
+                                f"was reviewed and validated by {interaction.user.mention}.\n\n"
+                                f"📢 **Public Alert Published:** {alert_channel.mention} ([View Alert]({published_msg.jump_url}))"
+                            ),
+                            color=0x2ECC71,
+                            timestamp=datetime.now(EVENT_TZ),
+                        )
+                        dm_embed.set_footer(text=FOOTER_TEXT)
+                        await reporter_member.send(embed=dm_embed)
+                    except discord.Forbidden:
+                        pass
+
+            await interaction.followup.send(
+                f"✅ Report approved and published to {alert_channel.mention}!",
+                ephemeral=True,
+            )
+        finally:
+            self._processing_messages.discard(interaction.message.id)
 
     @discord.ui.button(
         label="Reject Report",
@@ -295,6 +325,13 @@ class ScammerReviewView(discord.ui.View):
             await interaction.response.send_message("❌ Could not read the report embed.", ephemeral=True)
             return
 
+        if (interaction.message.embeds[0].title or "").startswith(("✅", "❌")) or interaction.message.id in self._processing_messages:
+            await interaction.response.send_message(
+                "ℹ️ This scammer report has already been reviewed.",
+                ephemeral=True,
+            )
+            return
+
         review_embed = interaction.message.embeds[0].copy()
         review_embed.title = "❌ [REJECTED] Scammer Report"
         review_embed.color = 0x95A5A6
@@ -304,11 +341,7 @@ class ScammerReviewView(discord.ui.View):
             inline=False,
         )
 
-        for child in self.children:
-            if isinstance(child, discord.ui.Button):
-                child.disabled = True
-
-        await interaction.response.edit_message(embed=review_embed, view=self)
+        await interaction.response.edit_message(embed=review_embed, view=_build_disabled_review_view())
 
 
 class BusinessModerationCog(commands.Cog):

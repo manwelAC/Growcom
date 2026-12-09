@@ -57,6 +57,9 @@ class RenameVCModal(discord.ui.Modal, title="Rename Your Voice Room ✏️"):
         if not isinstance(interaction.channel, discord.VoiceChannel):
             await interaction.response.send_message("❌ This can only be used inside a temporary voice room.", ephemeral=True)
             return
+        if not _check_vc_owner(interaction):
+            await interaction.response.send_message("❌ Only the **Room Host** (or an Admin) can rename this VC!", ephemeral=True)
+            return
 
         clean = self.new_name.value.strip()
         formatted = clean if clean.startswith("🔊") else f"🔊 {clean}"
@@ -82,6 +85,9 @@ class LimitVCModal(discord.ui.Modal, title="Set Voice Room User Limit 👥"):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if not isinstance(interaction.channel, discord.VoiceChannel):
             await interaction.response.send_message("❌ This can only be used inside a temporary voice room.", ephemeral=True)
+            return
+        if not _check_vc_owner(interaction):
+            await interaction.response.send_message("❌ Only the **Room Host** (or an Admin) can change the user limit!", ephemeral=True)
             return
 
         raw = self.limit_input.value.strip()

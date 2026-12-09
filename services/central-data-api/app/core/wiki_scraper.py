@@ -52,11 +52,20 @@ ROLE_ANCHOR_DATE = date(2026, 11, 5)
 class WikiService:
     """Cached wrapper around H-pun/growtopia-api's wiki & status modules."""
 
-    def __init__(self, cache_ttl_seconds: int = 1800) -> None:
+    def __init__(self, cache_ttl_seconds: int = 1800, max_cache_entries: int = 256) -> None:
         self.cache_ttl = cache_ttl_seconds
+        self.max_cache_entries = max_cache_entries
         self._item_cache: dict[str, tuple[float, WikiItemResponse]] = {}
         self._manual_daily_override: dict[str, Any] = {}
         self._latest_daily_challenge: str | None = None
+
+    def _prune_cache(self, now: float) -> None:
+        expired = [k for k, (ts, _) in self._item_cache.items() if now - ts >= self.cache_ttl]
+        for k in expired:
+            self._item_cache.pop(k, None)
+        if len(self._item_cache) >= self.max_cache_entries:
+            oldest_key = min(self._item_cache, key=lambda k: self._item_cache[k][0])
+            self._item_cache.pop(oldest_key, None)
 
     def fetch_item(self, query: str) -> WikiItemResponse | None:
         """Fetch item details, splice recipes, and sprites from the Growtopia Wiki."""
@@ -182,6 +191,7 @@ class WikiService:
                 recipes=recipes,
                 sprites=sprites,
             )
+            self._prune_cache(now)
             self._item_cache[key] = (now, response)
             return response
         except Exception as err:

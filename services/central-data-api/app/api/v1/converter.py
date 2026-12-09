@@ -13,10 +13,29 @@ from app.core.rttex_engine import (
 
 router = APIRouter(prefix="/convert", tags=["converter"])
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB cap to prevent OOM DoS on 512 MB containers
+
+
+async def _read_bounded_upload(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Uploaded file exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB).",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
 
 @router.post("/rttex-to-png")
 async def convert_rttex_to_png(file: UploadFile = File(...)) -> Response:
-    raw_bytes = await file.read()
+    raw_bytes = await _read_bounded_upload(file)
     try:
         png_bytes = await run_in_threadpool(unpack_rttex_to_png_bytes, raw_bytes)
     except Exception as exc:
@@ -27,7 +46,7 @@ async def convert_rttex_to_png(file: UploadFile = File(...)) -> Response:
 
 @router.post("/png-to-rttex")
 async def convert_png_to_rttex(file: UploadFile = File(...)) -> Response:
-    raw_bytes = await file.read()
+    raw_bytes = await _read_bounded_upload(file)
     try:
         rttex_bytes = await run_in_threadpool(pack_png_to_rttex_bytes, raw_bytes)
     except Exception as exc:

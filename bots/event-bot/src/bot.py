@@ -122,9 +122,15 @@ class EventBot(commands.Bot):
     def __init__(self, api_client: CentralDataClient, dev_guild_id: int | None = None) -> None:
         intents = discord.Intents.default()
         intents.message_content = True
-        super().__init__(command_prefix="!", intents=intents, tree_cls=GrowcomCommandTree)
+        super().__init__(
+            command_prefix="!",
+            intents=intents,
+            tree_cls=GrowcomCommandTree,
+            allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True),
+        )
         self.api = api_client
         self.dev_guild_id = dev_guild_id
+        self._did_initial_ready: bool = False
 
     async def setup_hook(self) -> None:
         # Auto-discover and load all categorized tool Cogs in src/cogs/
@@ -151,7 +157,7 @@ class EventBot(commands.Bot):
 
 
 api_url = os.getenv("CENTRAL_API_URL", "http://127.0.0.1:8000")
-api_key = os.getenv("INTERNAL_API_KEY", "")
+api_key = os.getenv("INTERNAL_API_KEY", "").strip() or "growcom-dev-internal-key"
 raw_guild = os.getenv("DEV_GUILD_ID", "").strip()
 dev_guild = int(raw_guild) if raw_guild.isdigit() else None
 
@@ -161,6 +167,10 @@ bot = EventBot(api_client=CentralDataClient(api_url, api_key), dev_guild_id=dev_
 @bot.event
 async def on_ready() -> None:
     logger.info("Event Bot connected as %s", bot.user)
+    if bot._did_initial_ready:
+        return
+    bot._did_initial_ready = True
+
     state = load_state()
     old_trivia_ids = {
         int(state[k])
@@ -200,6 +210,9 @@ async def on_ready() -> None:
                 except Exception as exc:
                     logger.warning("Could not delete retired trivia channel %s: %s", ch.id, exc)
 
+        # Skip re-syncing dev_guild_id (already synced in setup_hook) to avoid duplicate REST traffic
+        if bot.dev_guild_id and guild.id == bot.dev_guild_id:
+            continue
         try:
             bot.tree.copy_global_to(guild=guild)
             await bot.tree.sync(guild=guild)
@@ -223,7 +236,25 @@ def main() -> None:
     if not token:
         logger.error("EVENT_BOT_TOKEN is not set in .env! Add your token to start the Event Bot.")
         sys.exit(1)
-    bot.run(token)
+    try:
+        bot.run(token, log_handler=None)
+    except discord.HTTPException as exc:
+        if exc.status == 429:
+            retry_after_raw = exc.response.headers.get("Retry-After") if exc.response else None
+            try:
+                retry_after = float(retry_after_raw) if retry_after_raw else 0.0
+            except ValueError:
+                retry_after = 0.0
+            wait_sec = max(60.0, min(retry_after, 600.0))
+            logger.warning(
+                "Discord API 429 rate-limit during login/startup (Retry-After=%s). "
+                "Backing off %.0fs before exit so the shared IP block can clear.",
+                retry_after_raw,
+                wait_sec,
+            )
+            time.sleep(wait_sec)
+            sys.exit(42)
+        raise
 
 
 if __name__ == "__main__":

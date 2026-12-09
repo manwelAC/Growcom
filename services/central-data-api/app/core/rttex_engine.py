@@ -7,11 +7,23 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlparse
 from PIL import Image, ImageDraw
 import requests
 
 from growtopia.rttex_converter import rttex_pack, rttex_unpack
 from app.schemas import ItemRecord
+
+# Guard against PNG decompression bombs on low-RAM cloud containers
+Image.MAX_IMAGE_PIXELS = 16_777_216  # 4096 x 4096 max
+
+ALLOWED_SPRITE_HOSTS: set[str] = {
+    "static.wikia.nocookie.net",
+    "vignette.wikia.nocookie.net",
+    "growtopia.fandom.com",
+    "growtopiawiki.com",
+}
+MAX_SPRITE_BYTES = 2 * 1024 * 1024  # 2 MB cap for remote sprite downloads
 
 LOCAL_GT_DIRS: list[Path] = [
     Path.home() / "AppData" / "Local" / "Growtopia" / "game",
@@ -46,6 +58,17 @@ def pack_png_to_rttex_bytes(raw_png: bytes) -> bytes:
     return stream.read()
 
 
+def _is_safe_sprite_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        return parsed.scheme == "https" and (
+            host in ALLOWED_SPRITE_HOSTS or host.endswith(".wikia.nocookie.net")
+        )
+    except Exception:
+        return False
+
+
 def find_texture_file(file_name: str, textures_dir: Path) -> Path | None:
     """Locate an .rttex file in `textures_dir` or local Growtopia game/cache directories."""
     if not file_name:
@@ -57,9 +80,16 @@ def find_texture_file(file_name: str, textures_dir: Path) -> Path | None:
     for root in search_roots:
         if not root.exists():
             continue
+        root_resolved = root.resolve()
         for candidate in (root / rel_path, root / base_name, root / "game" / rel_path, root / "game" / base_name):
-            if candidate.exists() and candidate.is_file():
-                return candidate
+            try:
+                resolved = candidate.resolve()
+                if not resolved.is_relative_to(root_resolved):
+                    continue
+                if resolved.exists() and resolved.is_file():
+                    return resolved
+            except OSError:
+                continue
     return None
 
 
@@ -95,9 +125,9 @@ def extract_item_sprite_png(item: ItemRecord, textures_dir: Path, scale: int = 4
 
         wiki_info = wiki_service.fetch_item(item.name)
         sprite_url = (wiki_info.sprites.get("Item") or next(iter(wiki_info.sprites.values()), None)) if wiki_info and wiki_info.sprites else None
-        if sprite_url:
-            resp = requests.get(sprite_url, timeout=6)
-            if resp.status_code == 200 and resp.content:
+        if sprite_url and _is_safe_sprite_url(sprite_url):
+            resp = requests.get(sprite_url, timeout=6, allow_redirects=False)
+            if resp.status_code == 200 and resp.content and len(resp.content) <= MAX_SPRITE_BYTES:
                 with Image.open(BytesIO(resp.content)).convert("RGBA") as sprite:
                     if sprite.width <= 64 and scale > 1:
                         sprite = sprite.resize(

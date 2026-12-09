@@ -8,6 +8,7 @@ Koyeb, or Hugging Face Spaces!).
 from __future__ import annotations
 
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -53,6 +54,12 @@ def main() -> None:
     # Ensure bots connect to the local FastAPI instance on the active port
     os.environ["CENTRAL_API_URL"] = f"http://127.0.0.1:{api_port}"
 
+    # Ensure a strong INTERNAL_API_KEY is shared between FastAPI and child bots
+    # so public cloud deployments (Render) never expose unauthenticated /api/v1/* routes.
+    current_key = os.getenv("INTERNAL_API_KEY", "").strip()
+    if not current_key or current_key == "growcom-dev-internal-key":
+        os.environ["INTERNAL_API_KEY"] = secrets.token_urlsafe(32)
+
     api_cmd = [
         PYTHON_EXE,
         "-m",
@@ -82,26 +89,53 @@ def main() -> None:
             proc = subprocess.Popen([PYTHON_EXE, str(script_path)], cwd=str(ROOT))
             processes.append((name, proc))
 
+    # Track process health and exponential restart backoff (5s -> 10s -> 20s ... max 300s)
+    # so Discord 429 / outage restarts never hammer Discord in a tight loop.
+    now = time.time()
+    proc_started_at: dict[str, float] = {name: now for name, _ in processes}
+    restart_backoff: dict[str, float] = {name: 5.0 for name, _ in processes}
+    next_restart_at: dict[str, float] = {}
+    script_map = {b[0]: b[2] for b in bot_configs}
+
     print("\n[OK] Growcom Events by Manwel is online! Press Ctrl+C to stop.\n")
     try:
         while True:
-            # Self-healing check: if a child process exits unexpectedly in the cloud, restart it
+            now = time.time()
+            # Self-healing check with exponential backoff
             for idx, (name, proc) in enumerate(processes):
-                if proc.poll() is not None:
-                    print(f"[WARN] Process {name} exited with code {proc.returncode}. Restarting...")
+                if proc is not None and proc.poll() is not None:
+                    uptime = now - proc_started_at.get(name, now)
+                    if uptime >= 120.0:
+                        restart_backoff[name] = 5.0
+                    # Exit code 42 signals a Discord 429 IP block; start with a longer cooldown
+                    if proc.returncode == 42:
+                        restart_backoff[name] = max(restart_backoff.get(name, 60.0), 60.0)
+                    delay = restart_backoff.get(name, 5.0)
+                    print(
+                        f"[WARN] Process {name} exited with code {proc.returncode} "
+                        f"(uptime {uptime:.0f}s). Restarting in {delay:.0f}s..."
+                    )
+                    processes[idx] = (name, None)  # type: ignore[assignment]
+                    next_restart_at[name] = now + delay
+                    restart_backoff[name] = min(delay * 2.0, 600.0)
+                elif proc is None and now >= next_restart_at.get(name, 0.0):
+                    print(f"[INFO] Restarting {name} ...")
                     if name == "central-data-api":
                         new_proc = subprocess.Popen(api_cmd, cwd=str(ROOT / "services" / "central-data-api"))
                     else:
-                        script_map = {b[0]: b[2] for b in bot_configs}
                         new_proc = subprocess.Popen([PYTHON_EXE, str(script_map[name])], cwd=str(ROOT))
                     processes[idx] = (name, new_proc)
+                    proc_started_at[name] = now
+                    next_restart_at.pop(name, None)
             time.sleep(3.0)
     except KeyboardInterrupt:
         print("\nShutting down Growcom services...")
         for _, proc in processes:
-            proc.terminate()
+            if proc is not None:
+                proc.terminate()
         for _, proc in processes:
-            proc.wait(timeout=5)
+            if proc is not None:
+                proc.wait(timeout=5)
 
 
 if __name__ == "__main__":

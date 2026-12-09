@@ -531,6 +531,9 @@ class GachaSimulatorCog(commands.Cog, name="Gacha Simulator"):
         self.bot = bot
         self._cooldowns: dict[int, float] = {}
         self._startup_synced: bool = False
+        self._dirty_pools: set[str] = set()
+        self._last_embed_signatures: dict[tuple[int, str], tuple[str, str, str]] = {}
+        self._rate_limited_until: float = 0.0
 
     async def cog_load(self) -> None:
         self.bot.add_view(GachaQuickRollView(self))
@@ -606,8 +609,8 @@ class GachaSimulatorCog(commands.Cog, name="Gacha Simulator"):
                         mythics = int((qs.get("m") or ["0"])[0])
                         ultras = int((qs.get("u") or ["0"])[0])
                         gp = int((qs.get("gp") or qs.get("won") or ["0"])[0])
-                        spent = int((qs.get("spent") or [str(rolls * 5)])[0])
                         rolls = int((qs.get("rolls") or ["0"])[0])
+                        spent = int((qs.get("spent") or [str(rolls * 5)])[0])
                         best_drop = unquote((qs.get("best") or ["None"])[0])
                         best_gp = int((qs.get("bgp") or qs.get("bwl") or ["0"])[0])
 
@@ -632,6 +635,9 @@ class GachaSimulatorCog(commands.Cog, name="Gacha Simulator"):
 
     async def update_leaderboard_card(self, guild: discord.Guild, pool_key: str) -> None:
         """Immediately push-update the specific Gacha category's leaderboard embed in #🏆gacha-leaderboards."""
+        if time.time() < self._rate_limited_until:
+            return
+
         state = load_state()
         lb_channel_id = state.get("gacha_leaderboard_channel_id")
         if not lb_channel_id:
@@ -641,6 +647,10 @@ class GachaSimulatorCog(commands.Cog, name="Gacha Simulator"):
         if not isinstance(lb_channel, discord.TextChannel):
             try:
                 lb_channel = await self.bot.fetch_channel(int(lb_channel_id))  # type: ignore[assignment]
+            except discord.HTTPException as exc:
+                if exc.status == 429:
+                    self._rate_limited_until = time.time() + 600
+                return
             except Exception:
                 return
 
@@ -650,6 +660,15 @@ class GachaSimulatorCog(commands.Cog, name="Gacha Simulator"):
         stats = load_gacha_stats()
         cat_stats = stats.get(pool_key, {})
         embed = build_category_leaderboard_embed(pool_key, cat_stats)
+        embed_sig = (
+            embed.title or "",
+            embed.description or "",
+            embed.footer.text or "",
+        )
+        sig_key = (guild.id, pool_key)
+        if self._last_embed_signatures.get(sig_key) == embed_sig:
+            self._dirty_pools.discard(pool_key)
+            return
 
         msg_map: dict[str, int] = state.get("gacha_leaderboard_message_ids", {})
         msg_id = msg_map.get(pool_key)
@@ -657,19 +676,31 @@ class GachaSimulatorCog(commands.Cog, name="Gacha Simulator"):
         if msg_id:
             try:
                 msg = await lb_channel.fetch_message(int(msg_id))
-                # Skip the PATCH when the card is already up to date (avoids 429 rate limits on restarts / 5-min loop)
+                # Skip the PATCH when the card is already up to date (avoids 429 rate limits)
                 if msg.embeds:
                     cur = msg.embeds[0]
-                    if (
-                        (cur.description or "") == (embed.description or "")
-                        and (cur.title or "") == (embed.title or "")
-                        and (cur.footer.text if cur.footer else "") == (embed.footer.text or "")
-                    ):
+                    cur_sig = (
+                        cur.title or "",
+                        cur.description or "",
+                        cur.footer.text if cur.footer else "",
+                    )
+                    if cur_sig == embed_sig:
+                        self._last_embed_signatures[sig_key] = embed_sig
+                        self._dirty_pools.discard(pool_key)
                         return
                 await msg.edit(embed=embed)
+                self._last_embed_signatures[sig_key] = embed_sig
+                self._dirty_pools.discard(pool_key)
                 return
             except discord.NotFound:
                 pass
+            except discord.HTTPException as exc:
+                if exc.status == 429:
+                    self._rate_limited_until = time.time() + 600
+                    logger.warning("Rate limited (429) while editing gacha leaderboard; pausing sync for 10m.")
+                else:
+                    logger.warning("Could not edit gacha leaderboard message %s: %s", msg_id, exc)
+                return
             except Exception as exc:
                 logger.warning("Could not edit gacha leaderboard message %s: %s", msg_id, exc)
                 return
@@ -679,19 +710,41 @@ class GachaSimulatorCog(commands.Cog, name="Gacha Simulator"):
             msg_map[pool_key] = new_msg.id
             state["gacha_leaderboard_message_ids"] = msg_map
             save_state(state)
+            self._last_embed_signatures[sig_key] = embed_sig
+            self._dirty_pools.discard(pool_key)
+        except discord.HTTPException as exc:
+            if exc.status == 429:
+                self._rate_limited_until = time.time() + 600
+                logger.warning("Rate limited (429) while creating gacha leaderboard; pausing sync for 10m.")
+            else:
+                logger.warning("Could not create gacha leaderboard message for %s: %s", pool_key, exc)
         except Exception as exc:
             logger.warning("Could not create gacha leaderboard message for %s: %s", pool_key, exc)
 
     @tasks.loop(minutes=5)
     async def leaderboard_sync_loop(self) -> None:
-        """Self-healing 5-minute background sync to guarantee #🏆gacha-leaderboards stays 100% in sync."""
+        """Self-healing background sync that only updates leaderboards when changes are pending."""
+        if time.time() < self._rate_limited_until:
+            return
+
         for guild in self.bot.guilds:
             if not self._startup_synced:
                 await self.recover_stats_from_discord(guild)
                 self._startup_synced = True
-            for pool_key in GACHA_POOLS:
+                # Only sync pools that don't yet have a tracked leaderboard message ID
+                msg_map = load_state().get("gacha_leaderboard_message_ids", {})
+                for pk in GACHA_POOLS:
+                    if not msg_map.get(pk):
+                        self._dirty_pools.add(pk)
+
+            if not self._dirty_pools:
+                continue
+
+            for pool_key in list(self._dirty_pools):
+                if time.time() < self._rate_limited_until:
+                    break
                 await self.update_leaderboard_card(guild, pool_key)
-                await asyncio.sleep(1.5)  # space out edits so Discord never rate-limits the leaderboard channel
+                await asyncio.sleep(2.0)  # space out edits so Discord never rate-limits the leaderboard channel
 
     @leaderboard_sync_loop.before_loop
     async def before_leaderboard_sync_loop(self) -> None:
@@ -869,6 +922,7 @@ class GachaSimulatorCog(commands.Cog, name="Gacha Simulator"):
         await interaction.followup.send(embed=embed, view=GachaQuickRollView(self))
 
         if interaction.guild:
+            self._dirty_pools.add(pool_key)
             await self.update_leaderboard_card(interaction.guild, pool_key)
 
     @app_commands.command(

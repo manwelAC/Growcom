@@ -71,7 +71,7 @@ class ParserBot(commands.Bot):
 
 
 api_url = os.getenv("CENTRAL_API_URL", "http://127.0.0.1:8000")
-api_key = os.getenv("INTERNAL_API_KEY", "")
+api_key = os.getenv("INTERNAL_API_KEY", "").strip() or "growcom-dev-internal-key"
 raw_guild = os.getenv("DEV_GUILD_ID", "").strip()
 dev_guild = int(raw_guild) if raw_guild.isdigit() else None
 
