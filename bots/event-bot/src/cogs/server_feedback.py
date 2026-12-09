@@ -464,7 +464,12 @@ class ServerFeedbackCog(commands.Cog):
         member_role = guild.get_role(member_role_id)
 
         open_overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
-            everyone_role: discord.PermissionOverwrite(view_channel=False),
+            everyone_role: discord.PermissionOverwrite(
+                view_channel=True,
+                read_message_history=True,
+                send_messages=True,
+                add_reactions=True,
+            ),
         }
         if member_role:
             open_overwrites[member_role] = discord.PermissionOverwrite(
@@ -602,8 +607,10 @@ class ServerFeedbackCog(commands.Cog):
         # 4. Move/create locked #🔒📊total-ratings inside '📝 Growcom Feedback Hub'
         locked_text_overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
             everyone_role: discord.PermissionOverwrite(
-                view_channel=False,
+                view_channel=True,
+                read_message_history=True,
                 send_messages=False,
+                add_reactions=False,
             ),
         }
         if member_role:
@@ -660,8 +667,9 @@ class ServerFeedbackCog(commands.Cog):
         # 5. Move/create Locked Voice Channel Counter inside '📝 Growcom Feedback Hub'
         locked_vc_overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
             everyone_role: discord.PermissionOverwrite(
-                view_channel=False,
+                view_channel=True,
                 connect=False,
+                speak=False,
             ),
         }
         if member_role:

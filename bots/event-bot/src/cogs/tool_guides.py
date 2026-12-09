@@ -230,8 +230,10 @@ class ToolGuidesCog(commands.Cog):
 
         overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
             everyone_role: discord.PermissionOverwrite(
-                view_channel=False,
+                view_channel=True,
+                read_message_history=True,
                 send_messages=False,
+                add_reactions=True,
             ),
         }
         if member_role:

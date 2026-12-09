@@ -143,6 +143,13 @@ class TempVCControlView(discord.ui.View):
             return
 
         state = load_state()
+        await interaction.channel.set_permissions(
+            interaction.guild.default_role,
+            view_channel=True,
+            connect=False,
+            speak=True,
+            reason=f"Room locked by host {interaction.user}",
+        )
         member_role = interaction.guild.get_role(int(state.get("member_role_id", DEFAULT_MEMBER_ROLE_ID)))
         if member_role:
             await interaction.channel.set_permissions(
@@ -169,6 +176,13 @@ class TempVCControlView(discord.ui.View):
             return
 
         state = load_state()
+        await interaction.channel.set_permissions(
+            interaction.guild.default_role,
+            view_channel=True,
+            connect=True,
+            speak=True,
+            reason=f"Room unlocked by host {interaction.user}",
+        )
         member_role = interaction.guild.get_role(int(state.get("member_role_id", DEFAULT_MEMBER_ROLE_ID)))
         if member_role:
             await interaction.channel.set_permissions(
@@ -179,7 +193,7 @@ class TempVCControlView(discord.ui.View):
                 reason=f"Room unlocked by host {interaction.user}",
             )
         await interaction.response.send_message(
-            "🔓 **Room Unlocked!** Verified members can now join your room again.",
+            "🔓 **Room Unlocked!** Members can now join your room again.",
             ephemeral=True,
         )
 
@@ -210,7 +224,11 @@ class TempVoiceCog(commands.Cog):
                     break
 
         overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
-            everyone_role: discord.PermissionOverwrite(view_channel=False, connect=False),
+            everyone_role: discord.PermissionOverwrite(
+                view_channel=True,
+                connect=True,
+                speak=True,
+            ),
         }
         if member_role:
             overwrites[member_role] = discord.PermissionOverwrite(
@@ -310,7 +328,12 @@ class TempVoiceCog(commands.Cog):
             member_role = guild.get_role(int(state.get("member_role_id", DEFAULT_MEMBER_ROLE_ID)))
 
             overwrites: dict[discord.Role | discord.Member, discord.PermissionOverwrite] = {
-                everyone_role: discord.PermissionOverwrite(view_channel=False, connect=False),
+                everyone_role: discord.PermissionOverwrite(
+                    view_channel=True,
+                    connect=True,
+                    speak=True,
+                    stream=True,
+                ),
                 member: discord.PermissionOverwrite(
                     view_channel=True,
                     connect=True,

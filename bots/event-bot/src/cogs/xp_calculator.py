@@ -592,7 +592,11 @@ class XPCalculatorCog(commands.Cog, name="Level & EXP Calculator"):
                     break
 
         overwrites = {
-            everyone_role: discord.PermissionOverwrite(view_channel=False),
+            everyone_role: discord.PermissionOverwrite(
+                view_channel=True,
+                send_messages=True,
+                read_message_history=True,
+            ),
             bot_member: discord.PermissionOverwrite(
                 view_channel=True,
                 send_messages=True,
