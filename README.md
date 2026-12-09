@@ -14,7 +14,7 @@
 
 ---
 
-## ✨ Complete Suite of 14 Categorized Growtopia Tools
+## ✨ Complete Suite of 9 Categorized Growtopia Tools
 
 Every tool in **Growcom Events by Manwel** lives in its own isolated module inside [`bots/event-bot/src/cogs/`](bots/event-bot/src/cogs/), features a **2-minute per-user anti-spam cooldown**, and can be locked to its own dedicated Discord channel by Server Admins:
 
@@ -24,16 +24,11 @@ Every tool in **Growcom Events by Manwel** lives in its own isolated module insi
 | **2** | 📦 **Item Stats Encyclopedia** (`cogs/item_lookup.py`) | `/item` | `/set_item_channel` | Instant lookup across all **16,490 Growtopia items**: Item ID, Rarity, Grow Time, Fist/Pickaxe Hits, Gems Drop, Chi, & `.rttex` Sprite. |
 | **3** | 🧬 **Splicing & Recipe Lookup** (`cogs/recipe_lookup.py`) | `/recipe` | `/set_recipe_channel` | Shows exact **Seed Splicing (`Seed A + Seed B`)** and **Chemical Combiner / Forge / Cooking** crafting formulas. |
 | **4** | 💰 **Trade & Rate Calculator** (`cogs/rate_calculator.py`) | `/rate` | `/set_rate_channel` | Calculates exact **BGL + DL + WL** breakdowns, `200`-item stack counts, and nearest whole-lock trades (`10/1 WL`, `200/1 DL`, `5 WL each`). |
-| **5** | 🩺 **Surgery & Malady Assistant** (`cogs/surgery_helper.py`) | `/surgery` | `/set_surgery_channel` | Complete step-by-step cheat-sheet for all **27 Standard Illnesses & Vile Vial Maladies** (`Scalpel` count, tool order, & emergency priority buttons). |
-| **6** | ⚖️ **Farmable Comparator** (`cogs/farm_compare.py`) | `/compare_farm` | `/set_compare_channel` | Side-by-side comparison of any 2 farmables (`Rarity`, `Grow Time`, `Pickaxe Punches`, `Gems`, `XP`, & Head-to-Head Verdict). |
-| **7** | 🌳 **Recursive Mass Planner** (`cogs/mass_planner.py`) | `/mass` | `/set_mass_channel` | Recursively traces multi-tier seed splicing trees down to base seeds, calculating exact seed shopping lists & sequential grow times. |
-| **8** | 🍳 **Cooking Oven Assistant** (`cogs/cooking_helper.py`) | `/cook` | `/set_cook_channel` | Exact **second-by-second Home Oven timelines** (`00s ➔ 16s ➔ 30s ➔ 50s`), heat settings, multi-oven shopping lists, & live countdown button. |
-| **9** | 🦸 **Crimefighter Counter Guide** (`cogs/crime_helper.py`) | `/crime` | `/set_crime_channel` | Recommended **5-Card Deck**, elemental immunities, and turn-by-turn counter rotations for every Supervillain (*Dr. Destructo*, *Dragonhand*, etc.). |
-| **10** | 🎣 **Fishing Guide** (`cogs/fishing_guide.py`) | `/fish` | `/set_fish_channel` | Complete **Fishing Lure & Fish Port Training** guide (`/fish`). |
-| **11** | 🚀 **Star Captain Guide** (`cogs/star_captain.py`) | `/startopia` | `/set_startrek_channel` | Complete **Startopia 2.0 Starship Bridge Station & Sector** cheat-sheet (`/startopia`). |
-| **12** | 🌍 **World Render & 403 Bypass** (`cogs/world_render.py`) | `/render` | `/set_render_channel` • `/setup_render_channel` | Bypasses Growtopia's **403 Forbidden** web error by pulling renders directly from Amazon S3, embeds high-res maps in `#🌍world-render` (under **🛠️ Growcom Tools**), and auto-fixes broken links in chat. |
-| **13** | ✨ **Level & EXP Grind Calculator** (`cogs/xp_calculator.py`) | `/xp` | `/set_xp_channel` • `/setup_xp_channel` | Deterministic, zero-RNG calculator for remaining XP and blocks to break to reach **Level 125** (or custom targets), 200-item inventory stacks, pickaxe hits, and milestone checkpoints. |
-| **14** | 🔍 **2026 Item Buff & Multi-Mod Finder** (`cogs/find_items.py`) | `/find-items` | `/set_find_items_channel` • `/setup_find_items_channel` | Search across **1,646+ modded 2026 items** and **126+ Buff Categories** (`Double Jump`, `Speedy`, `Punch Damage`, `Build Range`, `Extra Blocks`, etc.), see **all additional buffs** on multi-mod items, combine 2 buffs, and filter by **Clothing Slot**. |
+| **5** | ⚖️ **Farmable Comparator** (`cogs/farm_compare.py`) | `/compare_farm` | `/set_compare_channel` | Side-by-side comparison of any 2 farmables (`Rarity`, `Grow Time`, `Pickaxe Punches`, `Gems`, `XP`, & Head-to-Head Verdict). |
+| **6** | 🌳 **Recursive Mass Planner** (`cogs/mass_planner.py`) | `/mass` | `/set_mass_channel` | Recursively traces multi-tier seed splicing trees down to base seeds, calculating exact seed shopping lists & sequential grow times. |
+| **7** | 🌍 **World Render & 403 Bypass** (`cogs/world_render.py`) | `/render` | `/set_render_channel` • `/setup_render_channel` | Bypasses Growtopia's **403 Forbidden** web error by pulling renders directly from Amazon S3, embeds high-res maps in `#🌍world-render` (under **🛠️ Growcom Tools**), and auto-fixes broken links in chat. |
+| **8** | ✨ **Level & EXP Grind Calculator** (`cogs/xp_calculator.py`) | `/xp` | `/set_xp_channel` • `/setup_xp_channel` | Deterministic, zero-RNG calculator for remaining XP and blocks to break to reach **Level 125** (or custom targets), 200-item inventory stacks, pickaxe hits, and milestone checkpoints. |
+| **9** | 🔍 **2026 Item Buff & Multi-Mod Finder** (`cogs/find_items.py`) | `/find-items` | `/set_find_items_channel` • `/setup_find_items_channel` | Search across **1,646+ modded 2026 items** and **126+ Buff Categories** (`Double Jump`, `Speedy`, `Punch Damage`, `Build Range`, `Extra Blocks`, etc.), see **all additional buffs** on multi-mod items, combine 2 buffs, and filter by **Clothing Slot**. |
 
 ---
 
@@ -70,19 +65,17 @@ growcom/
 │           ├── bot.py                  # Main entrypoint + 2-minute per-user cooldown gatekeeper
 │           ├── utils/
 │           │   └── helpers.py          # State loaders, admin checks, & time parsers
-│           └── cogs/                   # 12 Categorized Growtopia Tool Modules
-│               ├── cooking_helper.py
-│               ├── crime_helper.py
+│           └── cogs/                   # Categorized Growtopia Tool Modules
 │               ├── farm_compare.py
-│               ├── fishing_guide.py
+│               ├── find_items.py
+│               ├── gacha_simulator.py
 │               ├── harvest_calculator.py
 │               ├── item_lookup.py
 │               ├── mass_planner.py
 │               ├── rate_calculator.py
 │               ├── recipe_lookup.py
-│               ├── star_captain.py
-│               ├── surgery_helper.py
-│               └── world_render.py
+│               ├── world_render.py
+│               └── xp_calculator.py
 ├── services/
 │   └── central-data-api/
 │       ├── data/

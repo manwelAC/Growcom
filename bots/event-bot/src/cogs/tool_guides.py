@@ -1,7 +1,7 @@
 """
 Growcom Tools Master Guide Channel (src/cogs/tool_guides.py)
 - Creates read-only #📖tool-guides at the very top of the '🛠️ Growcom Tools' category.
-- Sends 11 separate message bubbles (1 dedicated card per tool) so each tool guide is
+- Sends separate message bubbles (1 dedicated card per active tool) so each tool guide is
   clean, easy to read, and never overwhelming!
 """
 
@@ -29,7 +29,7 @@ DEFAULT_MEMBER_ROLE_ID = 1568495447067332608
 
 INDIVIDUAL_TOOL_GUIDES: list[dict[str, Any]] = [
     {
-        "title": "🌱 Tool 1/12 — Growth Reminder & Harvest Timer (`/harvest`)",
+        "title": "🌱 Tool 1/8 — Growth Reminder & Harvest Timer (`/harvest`)",
         "color": 0x2ECC71,
         "channel": "<#1567214340291956857>",
         "purpose": (
@@ -49,7 +49,7 @@ INDIVIDUAL_TOOL_GUIDES: list[dict[str, Any]] = [
         ),
     },
     {
-        "title": "📦 Tool 2/12 — Official Item Lookup (`/item`)",
+        "title": "📦 Tool 2/8 — Official Item Lookup (`/item`)",
         "color": 0x3498DB,
         "channel": "<#1567216131616411738>",
         "purpose": (
@@ -67,7 +67,7 @@ INDIVIDUAL_TOOL_GUIDES: list[dict[str, Any]] = [
         ),
     },
     {
-        "title": "🧬 Tool 3/12 — Splicing Recipe Guide (`/recipe`)",
+        "title": "🧬 Tool 3/8 — Splicing Recipe Guide (`/recipe`)",
         "color": 0x9B59B6,
         "channel": "<#1567216421593944084>",
         "purpose": (
@@ -85,7 +85,7 @@ INDIVIDUAL_TOOL_GUIDES: list[dict[str, Any]] = [
         ),
     },
     {
-        "title": "💰 Tool 4/12 — Trade Rate & WL/DL/BGL Calculator (`/rate`)",
+        "title": "💰 Tool 4/8 — Trade Rate & WL/DL/BGL Calculator (`/rate`)",
         "color": 0xF1C40F,
         "channel": "<#1567220472859594853>",
         "purpose": (
@@ -99,30 +99,11 @@ INDIVIDUAL_TOOL_GUIDES: list[dict[str, Any]] = [
         "examples": (
             "- `/rate` *(Opens the pop-up calculator)*\n"
             "- `/rate quantity:2600 rate:40/1 item_name:Laser Grid Seed`\n"
-            "- `/rate quantity:200 rate:15 each item_name:Surgery Tool`"
+            "- `/rate quantity:200 rate:15 each item_name:Chandelier`"
         ),
     },
     {
-        "title": "🩺 Tool 5/12 — Surgery & Malady Helper (`/surgery`)",
-        "color": 0xE74C3C,
-        "channel": "<#1567231718627483688>",
-        "purpose": (
-            "Step-by-step cure walkthrough for all **27 Growtopia Illnesses & Maladies** (Flu, Broken Bones, "
-            "Brain Tumor, Lupus, Moldy Guts, etc.) with interactive **Emergency Complication Buttons**!"
-        ),
-        "how_to_use": (
-            "1. Go to <#1567231718627483688> and type **`/surgery`**.\n"
-            "2. Select the patient's illness or malady from the autocomplete list.\n"
-            "3. Click the buttons at the bottom (*Heart Stopped, Bleeding, Vision Fading, Fever Rising*) during surgery!"
-        ),
-        "examples": (
-            "- `/surgery malady:Massive Trauma`\n"
-            "- `/surgery malady:Brain Tumor`\n"
-            "- `/surgery malady:Lupus`"
-        ),
-    },
-    {
-        "title": "⚖️ Tool 6/12 — Farmable Profit & Gem Comparator (`/compare_farm`)",
+        "title": "⚖️ Tool 5/8 — Farmable Profit & Gem Comparator (`/compare_farm`)",
         "color": 0x1ABC9C,
         "channel": "<#1567233119088803941>",
         "purpose": (
@@ -139,7 +120,7 @@ INDIVIDUAL_TOOL_GUIDES: list[dict[str, Any]] = [
         ),
     },
     {
-        "title": "🌳 Tool 7/12 — Mass Production & Splicing Planner (`/mass`)",
+        "title": "🌳 Tool 6/8 — Mass Production & Splicing Planner (`/mass`)",
         "color": 0x27AE60,
         "channel": "<#1567236019282120836>",
         "purpose": (
@@ -156,82 +137,7 @@ INDIVIDUAL_TOOL_GUIDES: list[dict[str, Any]] = [
         ),
     },
     {
-        "title": "🍳 Tool 8/12 — Home Oven Cooking Timer & Helper (`/cook`)",
-        "color": 0xE67E22,
-        "channel": "<#1567238220972826654>",
-        "purpose": (
-            "Provides exact second-by-second **Oven Heat & Ingredient Timelines** for all 12 recipes + an interactive "
-            "**`🔥 Start Live Oven Timer`** button that pings you in real time before every ingredient drop!"
-        ),
-        "how_to_use": (
-            "1. Go to <#1567238220972826654> and type **`/cook`**.\n"
-            "2. Choose your recipe from the autocomplete list.\n"
-            "3. Click **`🔥 Start Live Oven Timer`** the moment you ignite your oven in-game!"
-        ),
-        "examples": (
-            "- `/cook dish:Berry Crepes`\n"
-            "- `/cook dish:Filet Mignon`\n"
-            "- `/cook dish:Friedakh`"
-        ),
-    },
-    {
-        "title": "🦸 Tool 9/12 — Crime Wave Supervillain Guide (`/crime`)",
-        "color": 0xC0392B,
-        "channel": "<#1567240061320171713>",
-        "purpose": (
-            "Displays the optimal **5-Card Superhero Deck**, Villain Immunities, and Turn-by-Turn Counter Rotations "
-            "to beat all **8 Supervillains**!"
-        ),
-        "how_to_use": (
-            "1. Go to <#1567240061320171713> and type **`/crime`**.\n"
-            "2. Select the Supervillain you are fighting."
-        ),
-        "examples": (
-            "- `/crime villain:Dr. Destructo`\n"
-            "- `/crime villain:Ms. Terry`\n"
-            "- `/crime villain:Dragon Hand`"
-        ),
-    },
-    {
-        "title": "🎣 Tool 10/12 — Fishing & Fish Port Guide (`/fish`)",
-        "color": 0x2980B9,
-        "channel": "<#1567240147576291389>",
-        "purpose": (
-            "Covers all **7 Lures & Baits** (Wiggly Worm, Shiny Flashy Thing, Salmon Egg, Uranium Lure, etc.), "
-            "catchable fish weights, Fishing Rods, and **Fish Port** training!"
-        ),
-        "how_to_use": (
-            "1. Go to <#1567240147576291389> and type **`/fish`**.\n"
-            "2. Pick a bait/lure or `Fish Port Training` from the autocomplete list."
-        ),
-        "examples": (
-            "- `/fish bait_or_topic:Shiny Flashy Thing`\n"
-            "- `/fish bait_or_topic:Salmon Egg`\n"
-            "- `/fish bait_or_topic:Fish Port Training`"
-        ),
-    },
-    {
-        "title": "🚀 Tool 11/12 — Startopia 2.0 Voyage & Ship Guide (`/startopia`)",
-        "color": 0x8E44AD,
-        "channel": "<#1567240655774941264>",
-        "purpose": (
-            "Complete **Startopia 2.0 Ship & Voyage Solver** based on the official Growtopia Wiki! Shows the exact "
-            "**step-by-step Star Tool sequence** for all **46+ Star Voyages** (plus Mid-Voyage Encounter popups, "
-            "Starship equipment ratings, and **Growlactus / Ascended / Descended** sector guides)."
-        ),
-        "how_to_use": (
-            "1. Go to <#1567240655774941264> and type **`/startopia`**.\n"
-            "2. Type the **Mission Name** shown on your Starship Helm (or select **`Ship Setup & Sector Guide`**).\n"
-            "3. Click the buttons at the bottom for **Mid-Voyage Encounters** or **Low Hull/Crew/Rep fixes**!"
-        ),
-        "examples": (
-            "- `/startopia mission:Parasite Hunt`\n"
-            "- `/startopia mission:Growlactus (Boss Voyage)`\n"
-            "- `/startopia mission:Ship Setup & Sector Guide (Startopia 2.0)`"
-        ),
-    },
-    {
-        "title": "🌍 Tool 12/13 — World Render & 403 Bypass (`/render`)",
+        "title": "🌍 Tool 7/8 — World Render & 403 Bypass (`/render`)",
         "color": 0x16A085,
         "channel_key": "render_channel_id",
         "channel": "#🌍world-render",
@@ -251,7 +157,7 @@ INDIVIDUAL_TOOL_GUIDES: list[dict[str, Any]] = [
         ),
     },
     {
-        "title": "✨ Tool 13/13 — Level & EXP Grind Calculator (`/xp`)",
+        "title": "✨ Tool 8/8 — Level & EXP Grind Calculator (`/xp`)",
         "color": 0x00E676,
         "channel_key": "xp_channel_id",
         "channel": "#✨xp-calculator",
@@ -363,7 +269,7 @@ class ToolGuidesCog(commands.Cog):
                 name="📖tool-guides",
                 category=tools_cat,
                 position=0,
-                topic="📖 Official Growcom Tools Command Guide — Read-only step-by-step tutorial for each of the 12 Growtopia tools.",
+                topic=f"📖 Official Growcom Tools Command Guide — Read-only step-by-step tutorial for each of the {len(INDIVIDUAL_TOOL_GUIDES)} Growtopia tools.",
                 overwrites=overwrites,
                 reason="Create read-only #📖tool-guides channel at top of 🛠️ Growcom Tools",
             )
@@ -413,7 +319,7 @@ class ToolGuidesCog(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         ch = await self.provision_tool_guides_channel(interaction.guild, force_repost=True)
         await interaction.followup.send(
-            f"✅ Posted all **12 individual tool guide cards** in read-only {ch.mention}!",
+            f"✅ Posted all **{len(INDIVIDUAL_TOOL_GUIDES)} individual tool guide cards** in read-only {ch.mention}!",
             ephemeral=True,
         )
 
